@@ -12,7 +12,7 @@ It takes no inputs. It never fails your build. If anything goes wrong or it runs
 
 On the runner, the Action reads the running workflow from your checkout and looks at the steps that run after it and can see its checkout: later steps in its job, and every job that depends on that job through `needs`, directly or transitively, including same-repo reusable workflows those jobs call. Earlier steps and jobs that run in parallel are not checked. `if:` conditions are ignored, so a conditional step still counts.
 
-Each later `run:` step is followed one level into the repo: `make <target>`, `npm`, `yarn` and `pnpm` scripts (including shortcuts such as `npm test`), and script files such as `./a/b.sh` or `python a/b.py`. Local composite actions (`uses: ./a`) are read the same way.
+Each later `run:` step is followed one level into the repo: `make <target>`, `npm`, `yarn` and `pnpm` scripts (including shortcuts such as `npm test`), and script files such as `./a/b.sh` or `python a/b.py`. Files in other languages, such as Python or JavaScript, are searched for the tools below but not followed further. Local composite actions (`uses: ./a`) are read the same way.
 
 It reports these, from fixed lists:
 

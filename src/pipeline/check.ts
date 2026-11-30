@@ -21,6 +21,7 @@ const UNREADABLE: Pipeline = { findings: [{ kind: "unreadable", tool: "unknown" 
 const MAX_FILE_BYTES = 1_000_000;
 const MAX_FILES = 200;
 const MAX_STEP_ID = 100;
+const SHELL_FILE = /(?:^|\/)[^/.]+$|\.(?:sh|bash|zsh|ksh)$/i;
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -325,7 +326,9 @@ class Walk {
     if (call.kind === "file") {
       const text = this.read(path.posix.join(call.dir, call.path));
       if (text === undefined) this.incomplete = true;
-      else this.script(text, nested);
+      else if (SHELL_FILE.test(call.path)) this.script(text, nested);
+      // Other languages aren't shell, so their text is matched for tool names but has no calls to follow.
+      else this.findings.push(...matchScript(text, nested.context));
     } else if (call.kind === "make") {
       const file = call.file ?? ["GNUmakefile", "makefile", "Makefile"].find((name) => this.read(path.posix.join(call.dir, name)) !== undefined);
       const text = file === undefined ? undefined : this.read(path.posix.join(call.dir, file));
