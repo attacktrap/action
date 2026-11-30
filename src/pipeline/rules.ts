@@ -119,16 +119,56 @@ function trivyScansSecrets(scanners: string | undefined): boolean {
 
 // Splits shell-like text into commands, and each command into words without quotes or brackets.
 export function commands(text: string): string[][] {
-  return text
-    .replace(/\\\r?\n/g, " ")
-    .split(/\r?\n|;|&&|\|\|?|\$\(|`|\)/)
+  return shellText(text.replace(/\\\r?\n/g, " "))
+    .split(/\r?\n|;|&&|\|\|?|\)/)
     .map((command) =>
       command
+        .replace(/^\s*\[\[?(?=\s)/, "test ")
         .split(/[\s([,]+/)
         .map((word) => word.replace(/^[[("'{,]+|[\]"'),}]+$/g, ""))
         .filter((word) => word !== ""),
     )
     .filter((words) => words.length > 0);
+}
+
+type Frame = { out: string; quote?: string; depth: number; backtick: boolean };
+
+// Drops comments, blanks separators inside quotes, and moves each command substitution onto its
+// own line, leaving `_` in its place, so only real command boundaries split the text.
+function shellText(text: string): string {
+  const frames: Frame[] = [{ out: "", depth: 0, backtick: false }];
+  const substitutions: string[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    const frame = frames[frames.length - 1];
+    if (frame.quote === "'") {
+      if (c === "'") frame.quote = undefined;
+      frame.out += /[;&|()`$\n]/.test(c) ? " " : c;
+    } else if (c === "\\") {
+      frame.out += c + (text[i + 1] ?? "");
+      i++;
+    } else if ((c === "$" && text[i + 1] === "(") || (c === "`" && !frame.backtick)) {
+      frames.push({ out: "", depth: 0, backtick: c === "`" });
+      if (c === "$") i++;
+    } else if (frames.length > 1 && !frame.quote && (frame.backtick ? c === "`" : c === ")" && frame.depth === 0)) {
+      frames.pop();
+      substitutions.push(frame.out);
+      frames[frames.length - 1].out += "_";
+    } else if (frame.quote === '"') {
+      if (c === '"') frame.quote = undefined;
+      frame.out += /[;&|\n]/.test(c) ? " " : c;
+    } else if (c === "'" || c === '"') {
+      frame.quote = c;
+      frame.out += c;
+    } else if (c === "#" && (i === 0 || /\s/.test(text[i - 1]))) {
+      while (i + 1 < text.length && text[i + 1] !== "\n") i++;
+    } else {
+      if (c === "(") frame.depth++;
+      else if (c === ")") frame.depth = Math.max(0, frame.depth - 1);
+      frame.out += c;
+    }
+  }
+  return [...frames.map((frame) => frame.out), ...substitutions].join("\n");
 }
 
 // The last path segment, without an image tag, digest or `.exe`.

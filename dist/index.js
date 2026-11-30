@@ -28139,9 +28139,44 @@ function trivyScansSecrets(scanners) {
   return scanners.split(",").some((s) => s.trim().toLowerCase() === "secret");
 }
 function commands(text) {
-  return text.replace(/\\\r?\n/g, " ").split(/\r?\n|;|&&|\|\|?|\$\(|`|\)/).map(
-    (command) => command.split(/[\s([,]+/).map((word) => word.replace(/^[[("'{,]+|[\]"'),}]+$/g, "")).filter((word) => word !== "")
+  return shellText(text.replace(/\\\r?\n/g, " ")).split(/\r?\n|;|&&|\|\|?|\)/).map(
+    (command) => command.replace(/^\s*\[\[?(?=\s)/, "test ").split(/[\s([,]+/).map((word) => word.replace(/^[[("'{,]+|[\]"'),}]+$/g, "")).filter((word) => word !== "")
   ).filter((words) => words.length > 0);
+}
+function shellText(text) {
+  const frames = [{ out: "", depth: 0, backtick: false }];
+  const substitutions = [];
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    const frame = frames[frames.length - 1];
+    if (frame.quote === "'") {
+      if (c === "'") frame.quote = void 0;
+      frame.out += /[;&|()`$\n]/.test(c) ? " " : c;
+    } else if (c === "\\") {
+      frame.out += c + (text[i + 1] ?? "");
+      i++;
+    } else if (c === "$" && text[i + 1] === "(" || c === "`" && !frame.backtick) {
+      frames.push({ out: "", depth: 0, backtick: c === "`" });
+      if (c === "$") i++;
+    } else if (frames.length > 1 && !frame.quote && (frame.backtick ? c === "`" : c === ")" && frame.depth === 0)) {
+      frames.pop();
+      substitutions.push(frame.out);
+      frames[frames.length - 1].out += "_";
+    } else if (frame.quote === '"') {
+      if (c === '"') frame.quote = void 0;
+      frame.out += /[;&|\n]/.test(c) ? " " : c;
+    } else if (c === "'" || c === '"') {
+      frame.quote = c;
+      frame.out += c;
+    } else if (c === "#" && (i === 0 || /\s/.test(text[i - 1]))) {
+      while (i + 1 < text.length && text[i + 1] !== "\n") i++;
+    } else {
+      if (c === "(") frame.depth++;
+      else if (c === ")") frame.depth = Math.max(0, frame.depth - 1);
+      frame.out += c;
+    }
+  }
+  return [...frames.map((frame) => frame.out), ...substitutions].join("\n");
 }
 function base2(word) {
   const last = word.slice(word.lastIndexOf("/") + 1).toLowerCase();
@@ -28216,6 +28251,7 @@ var UNREADABLE = { findings: [{ kind: "unreadable", tool: "unknown" }], incomple
 var MAX_FILE_BYTES = 1e6;
 var MAX_FILES = 200;
 var MAX_STEP_ID = 100;
+var SHELL_FILE = /(?:^|\/)[^/.]+$|\.(?:sh|bash|zsh|ksh)$/i;
 var isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 var get = (v, key) => isObj(v) && Object.hasOwn(v, key) ? v[key] : void 0;
 var str = (v) => typeof v === "string" ? v : void 0;
@@ -28476,7 +28512,8 @@ var Walk = class {
     if (call.kind === "file") {
       const text = this.read(path.posix.join(call.dir, call.path));
       if (text === void 0) this.incomplete = true;
-      else this.script(text, nested);
+      else if (SHELL_FILE.test(call.path)) this.script(text, nested);
+      else this.findings.push(...matchScript(text, nested.context));
     } else if (call.kind === "make") {
       const file = call.file ?? ["GNUmakefile", "makefile", "Makefile"].find((name) => this.read(path.posix.join(call.dir, name)) !== void 0);
       const text = file === void 0 ? void 0 : this.read(path.posix.join(call.dir, file));

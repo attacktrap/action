@@ -253,6 +253,21 @@ describe("one level into the repo", () => {
     expect(check({ ...steps(run(script)), ...files })).toEqual({ findings: [scanner("trivy")], incomplete: false });
   });
 
+  it.each([
+    ["an env shebang", { "a/b.sh": "#!/usr/bin/env bash\ntrivy fs .\n" }, "./a/b.sh"],
+    ["a comment naming another script", { "a/b.sh": "# like ./a/c.sh\ntrivy fs . # then ./a/c.sh\n" }, "./a/b.sh"],
+    ["a quoted pipe", { "a/b.sh": "x=$(sed 's|^\\./||' \"$f\")\ngrep -E '(a|b)/c' \"$x\"\ntrivy fs .\n" }, "./a/b.sh"],
+    ["a substitution nested in quotes", { "a/b.sh": "echo \"x: $(printf '%s' \"$(cat \"$a\")\" \"$b\" | sha256sum | cut -d' ' -f1)\"\ntrivy fs .\n" }, "./a/b.sh"],
+    ["a test bracket", { "a/b.sh": "[ \"$a\" = b ] && trivy fs .\nif [[ \"$a\" == b ]]; then true; fi\n" }, "./a/b.sh"],
+    ["a JavaScript file", { "a/b.mjs": "const k = /^[A-Z0-9]{16}\\b/g;\nconst u = `a/${b}/c`;\nrun(\"trivy\", [\"fs\", \".\"]);\n" }, "node a/b.mjs"],
+  ])("stays complete for a followed script with %s", (_, files, script) => {
+    expect(check({ ...steps(run(script)), ...files })).toEqual({ findings: [scanner("trivy")], incomplete: false });
+  });
+
+  it("still finds a scanner inside quotes", () => {
+    expect(check(steps(run("bash -c 'trivy fs . | tee a.txt'")))).toEqual({ findings: [scanner("trivy")], incomplete: false });
+  });
+
   it("uses the step's working directory", () => {
     const files = { ...steps({ run: "./b.sh", "working-directory": "a" }), "a/b.sh": "gitleaks dir ." };
     expect(check(files).findings).toEqual([scanner("gitleaks")]);
