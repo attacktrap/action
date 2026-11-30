@@ -144,7 +144,7 @@ secret:
 **Trivy.** It reports the canary with its default scanners, but doesn't fail the build unless you pass `--exit-code 1`. `--scanners vuln` turns secret scanning off. Skip the path, or allow it in a secret config:
 
 ```sh
-trivy image --skip-files "<path from your dashboard>" <image>
+trivy image --skip-files "<path from your dashboard>" myapp
 ```
 
 ```yaml
@@ -181,10 +181,10 @@ Exactly this, as described in [`openapi/action-v1.yaml`](openapi/action-v1.yaml)
 - **The Action's version.**
 - **The pipeline check's findings**, as closed lists of values, such as `scanner` and `trivy`, and whether the check was incomplete.
 - **Project metadata:**
-  - the repository-relative paths of the files in the checkout, up to 5,000, skipping version control, installed dependency and cache directories
+  - the repository-relative paths of the files in the checkout, up to 5,000, skipping `.git`, `node_modules`, `__pycache__` and Python virtual environments
   - dependency names from Node and Python manifests, with no versions, URLs or scripts
   - the `main`, `type`, `bin` and `files` fields of each `package.json`
-  - each Dockerfile, reduced to its `FROM`, `WORKDIR` and `COPY` instructions, and its `.dockerignore` patterns. `ENV`, `ARG`, `RUN`, `LABEL` and every other instruction are dropped.
+  - each Dockerfile, reduced to its `FROM` and `WORKDIR` instructions and the source and destination paths of its `COPY` and `ADD` instructions, and its `.dockerignore` patterns. `ENV`, `ARG`, `RUN`, `LABEL` and every other instruction are dropped.
   - the code location, handler and runtime of each function in SAM and Serverless templates
   - which Dockerfiles and function templates are build targets, and their build contexts
 - **The outcome of the write**: written, a file already there, or failed.
