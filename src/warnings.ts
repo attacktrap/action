@@ -13,7 +13,7 @@ export const SKIPS = {
   temporarily_unavailable: "The service is temporarily unavailable, so no canary was placed.",
 } as const satisfies Record<string, string>;
 
-const WARNINGS = {
+export const WARNINGS = {
   internal_error: "The action hit an unexpected error and stopped.",
   timed_out: "The action ran past its time budget and stopped.",
   no_token: "The job has no OIDC token, so no canary was placed. Give the job `id-token: write` permission.",

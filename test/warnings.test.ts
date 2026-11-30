@@ -3,8 +3,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
-import { say, SKIPS, type Outcome } from "../src/warnings.ts";
+import { say, SKIPS, WARNINGS, type Outcome } from "../src/warnings.ts";
 
+const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
 const spec = parse(readFileSync(new URL("../openapi/action-v1.yaml", import.meta.url), "utf8"));
 
 const OUTCOMES = Object.keys({
@@ -40,6 +41,17 @@ afterEach(() => vi.restoreAllMocks());
 describe("skip codes", () => {
   it("are the spec's SkipCode enum, no more and no fewer", () => {
     expect(Object.keys(SKIPS).sort()).toEqual([...spec.components.schemas.SkipCode.enum].sort());
+  });
+});
+
+describe("README", () => {
+  const documented = () => {
+    const section = readme.split(/^## /m).find((s) => s.startsWith("Warnings\n")) ?? "";
+    return [...section.matchAll(/^\| `(\w+)` \|/gm)].map((m) => m[1]);
+  };
+
+  it("lists every warning code once in its Warnings table, and no others", () => {
+    expect(documented().sort()).toEqual(Object.keys(WARNINGS).sort());
   });
 });
 
